@@ -57,7 +57,7 @@ function settings(){
  })
 }
 function controls(){
- panel('controls','Field manual','Controls',[['W A S D','Move'],['Mouse','Look around'],['Shift','Hold to sprint'],['C / Ctrl','Toggle crouch'],['F','Flashlight'],['E / Click','Interact'],['M / Tab','Map & shift book'],['Esc / P','Pause or close']].map(([key,val])=>'<div class="row">'+val+'<kbd>'+key+'</kbd></div>').join('')+'<small>If mouse capture is unavailable, drag to look or use the arrow keys. Use E to interact.</small>'+(touchDevice?'<small>Touch: left stick moves, push it forward to sprint, swipe the right side to look, and use the on-screen buttons.</small>':''),{back:['Back',back]})
+ panel('controls','Field manual','Controls',[['W A S D','Move'],['Mouse','Look around'],['Shift','Hold to sprint'],['C / Ctrl','Toggle crouch'],['F','Flashlight'],['E / Click','Interact'],['M / Tab','Map & shift book'],['Esc / P','Pause or close']].map(([key,val])=>'<div class="row">'+val+'<kbd>'+key+'</kbd></div>').join('')+'<small>If mouse capture is unavailable, drag to look or use the arrow keys. Use E to interact.</small>'+(touchDevice?'<small>Touch: left stick moves, drag beyond its rim into the sprint zone above and hold to sprint, swipe the right side to look, and use the on-screen buttons.</small>':''),{back:['Back',back]})
 }
 $('settings').onclick=settings;$('controls').onclick=controls
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})
@@ -86,7 +86,7 @@ async function start(resume){
   game.spawn();game.world.doors.forEach((d,i)=>{d.open=!!s.doors[i];d.t=+d.open;d.group.position.z=d.collider.z=d.z-1.73*d.t})
   menu.hidden=true;checkpoint();game.render(s.stage)
   game.tick(0,s.stage);play()
-  say(resume?'Back at the security desk.  [M] Shift book':touchDevice?'Left stick to move · Push forward to sprint · Swipe to look':'[WASD] Move      [E] Interact      [F] Flashlight      [M] Map',8)
+  say(resume?'Back at the security desk.  [M] Shift book':touchDevice?'Left stick to move · Drag up past the stick to sprint · Swipe to look':'[WASD] Move      [E] Interact      [F] Flashlight      [M] Map',8)
   reveal()
  }catch(e){console.error(e);panel('error','Graphics','Unable to enter','<p>Enable WebGL 2 and hardware acceleration, then reload the game.</p>',{back:['Main menu',home]})}
  loading=false
@@ -159,6 +159,7 @@ function frame(now){
   $('timecode').textContent='00:'+pad(Math.floor(n/1500)%60)+':'+pad(Math.floor(n/25)%60)+':'+pad(n%25)
  }else if(mode==='play'){
   s.elapsed+=dt
+  updateSprintHold(now)
   const {focus,fear,flash,crouch,stamina,sprint}=game.tick(dt,s.stage)
   if(fear<0){caught();requestAnimationFrame(frame);return}
   $('vignette').style.setProperty('--fear','rgba(109,10,6,'+(fear*.7)+')')
@@ -166,7 +167,7 @@ function frame(now){
   $('prompt').innerHTML=focus?(touchDevice?promptHand+' ':'<kbd>E</kbd> ')+(focus.collider?(focus.open?'Close':'Open')+' · '+focus.room:focus.label):''
   $('prompt').classList.toggle('tappable',!!focus&&touchDevice)
   $('status').innerText=[crouch?'Crouched':'',flash?'Light on':''].filter(Boolean).join('  /  ')
-  if(touchDevice){$('tFlash').classList.toggle('active',flash);$('tCrouch').classList.toggle('active',crouch);$('tInteract').hidden=!focus;$('tInteract').classList.toggle('active',!!focus);$('sprintHint').classList.toggle('active',!!sprint)}
+  if(touchDevice){$('tFlash').classList.toggle('active',flash);$('tCrouch').classList.toggle('active',crouch);$('tInteract').hidden=!focus;$('tInteract').classList.toggle('active',!!focus);$('sprintHint').classList.toggle('active',!!sprint);$('sprintZone').classList.toggle('active',!!sprint)}
   if((subtitle-=dt)<0)$('sub').textContent=''
   if((objective-=dt)<0)$('task').style.opacity=.0
   else $('task').style.opacity=1
@@ -215,11 +216,26 @@ window.addEventListener('keydown',e=>{
  }
 })
 // Touch controls: reuse engine keys/look/toggle; each pointer is tracked separately for multi-touch.
-function syncTouchUI(){document.body.classList.toggle('playing',mode==='play');if(mode!=='play'){resetStick();lookPointers.clear();promptTap=null;$('prompt').classList.remove('tappable','pressed','tap');$('tInteract').hidden=true;$('tInteract').classList.remove('pressed');$('sprintHint').classList.remove('active')}}
-const stick=$('stick'),knob=$('stickKnob'),scene=$('scene'),lookPointers=new Map(),stickKeys=['KeyW','KeyA','KeyS','KeyD'],SPRINT_FORWARD=-.75
-let stickId=null,stickX=0,stickY=0,touchPressAt=0,touchPressX=0,touchPressY=0
+function syncTouchUI(){document.body.classList.toggle('playing',mode==='play');if(mode!=='play'){resetStick();lookPointers.clear();promptTap=null;$('prompt').classList.remove('tappable','pressed','tap');$('tInteract').hidden=true;$('tInteract').classList.remove('pressed')}}
+const stick=$('stick'),knob=$('stickKnob'),zone=$('sprintZone'),hint=$('sprintHint'),scene=$('scene'),lookPointers=new Map(),stickKeys=['KeyW','KeyA','KeyS','KeyD'],SPRINT_HOLD=200
+let stickId=null,stickX=0,stickY=0,touchPressAt=0,touchPressX=0,touchPressY=0,sprintHeld=false,sprintActive=false,sprintHoldStart=0
 function capture(el,id){try{el.setPointerCapture(id)}catch{}}
-function setAutoSprint(on){if(game){if(on)game.keys.add('ShiftLeft');else game.keys.delete('ShiftLeft')}if(!on)$('sprintHint').classList.remove('active')}
+function stopMobileSprint(){
+ sprintHeld=false;sprintActive=false;sprintHoldStart=0
+ if(game)game.keys.delete('ShiftLeft')
+ zone.classList.remove('in-zone','active');hint.classList.remove('active');hint.style.setProperty('--charge','0')
+}
+function setSprintZone(inZone){
+ if(!inZone){if(sprintHeld||sprintActive||zone.classList.contains('in-zone'))stopMobileSprint();return}
+ if(sprintHeld||sprintActive)return
+ sprintHeld=true;sprintHoldStart=performance.now();zone.classList.add('in-zone')
+}
+function updateSprintHold(now){
+ if(!sprintHeld||sprintActive)return
+ const p=Math.min(1,(now-sprintHoldStart)/SPRINT_HOLD)
+ hint.style.setProperty('--charge',p.toFixed(3))
+ if(p>=1&&stickId!==null){sprintActive=true;hint.style.setProperty('--charge','0');if(game)game.keys.add('ShiftLeft')}
+}
 function stickMove(e){
  const r=stick.getBoundingClientRect(),x0=r.left+r.width/2,y0=r.top+r.height/2
  let x=(e.clientX-x0)/(r.width/2),y=(e.clientY-y0)/(r.height/2);const m=Math.hypot(x,y)
@@ -227,9 +243,10 @@ function stickMove(e){
  stickX=x;stickY=y;const travel=r.width/2-26
  knob.style.transform='translate('+(x*travel)+'px,'+(y*travel)+'px)'
  if(game){stickKeys.forEach(k=>game.keys.delete(k));if(Math.hypot(x,y)>.22){if(x<-.35)game.keys.add('KeyA');if(x>.35)game.keys.add('KeyD');if(y<-.35)game.keys.add('KeyW');if(y>.35)game.keys.add('KeyS')}}
- setAutoSprint(y<SPRINT_FORWARD)
+ const z=zone.getBoundingClientRect()
+ setSprintZone(e.clientX>=z.left&&e.clientX<=z.right&&e.clientY>=z.top&&e.clientY<=z.bottom&&Math.hypot(e.clientX-x0,e.clientY-y0)>r.width/2)
 }
-function resetStick(){stickId=null;stickX=stickY=0;knob.style.transform='';if(game)stickKeys.forEach(k=>game.keys.delete(k));setAutoSprint(false)}
+function resetStick(){stickId=null;stickX=stickY=0;knob.style.transform='';if(game)stickKeys.forEach(k=>game.keys.delete(k));stopMobileSprint()}
 stick.addEventListener('pointerdown',e=>{if((e.pointerType==='mouse'&&!touchDevice)||stickId!==null)return;stickId=e.pointerId;capture(stick,e.pointerId);stickMove(e);e.preventDefault()})
 stick.addEventListener('pointermove',e=>{if(e.pointerId!==stickId)return;stickMove(e);e.preventDefault()})
 for(let ev of['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(ev,e=>{if(e.pointerId===stickId)resetStick()})
