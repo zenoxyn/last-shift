@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>THE LAST SHIFT</title><link rel="icon" href="data:,">
+<link rel="preload" href="/ward.webp" as="image">
+</head>
+<body>
+<canvas id="scene"></canvas>
+<div id="hud" hidden>
+<div id="vignette"></div>
+<div id="target"></div>
+<div id="task"></div><div id="prompt"></div><div id="sub"></div>
+<div id="status"></div><div id="breath"></div>
+</div>
+<section id="menu">
+<div class="cover"></div>
+<div class="frame">
+<div id="rec"><i></i>REC <span id="timecode">00:00:00:00</span></div>
+<div id="camera">CAM 01 <span>/</span> WEST WING</div>
+<main id="home">
+<div class="eyebrow"><b></b> St. Agnes Hospital</div>
+<h1>The Last Shift</h1>
+<nav>
+<button id="new">New Shift</button>
+<button id="continue" disabled>Continue</button>
+<button id="settings">Settings</button>
+<button id="controls">Controls</button>
+</nav>
+</main>
+<div id="advice"><svg viewBox="0 0 24 24"><path d="M3 16V11a9 9 0 1 1 18 0v5M3 15a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zM21 15a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/></svg> Headphones recommended</div>
+<button id="full" aria-label="Toggle fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+</div>
+</section>
+<div id="overlay" hidden></div>
+<div id="film"></div>
+<script type="module" src="/main.js"></script>
+</body></html>
