@@ -159,7 +159,7 @@ export function engine(canvas,config){
   heart-=dt
   if(fear>.15&&heart<=0){heart=1.36-fear*.72;fx('heart',null,fear)}
   render(stage)
-  return {focus:aim(),fear,crouch,flash,stamina,yaw}
+  return {focus:aim(),fear,crouch,flash,stamina,sprint,yaw}
  }
  function scare(){glitch=.84;fluctuate=2;fx('drop')}
  function updateItems(s){

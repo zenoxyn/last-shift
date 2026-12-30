@@ -6,14 +6,24 @@ const $=id=>document.getElementById(id),menu=$('menu'),hud=$('hud'),overlay=$('o
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))||fallback}catch{return fallback}}
 const store=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
 const config=read('tls-config',{quality:'Medium',sensitivity:5,volume:72,brightness:112,fov:71,bob:true,flicker:true})
-let game,save=read('tls-save',null),s,mode='menu',selected=0,subtitle=0,objective=0,last=0,feed=0,feedTime=0,feedDelay=0,drag=false,loading=false
+let coarsePointer=matchMedia('(pointer: coarse)').matches,touchDevice=false
+const smallScreen=()=>Math.min(innerWidth,innerHeight)<540
+const skipPointerLock=()=>coarsePointer||smallScreen()
+function detectTouchDevice(){return coarsePointer||'ontouchstart' in window||navigator.maxTouchPoints>0||/Android|iPhone|iPad|iPod|IEMobile|Opera Mini/i.test(navigator.userAgent)||smallScreen()}
+function syncTouchDetection(){coarsePointer=matchMedia('(pointer: coarse)').matches;touchDevice=detectTouchDevice();document.body.classList.toggle('touch',touchDevice)}
+syncTouchDetection()
+matchMedia('(pointer: coarse)').addEventListener?.('change',()=>{syncTouchDetection();handleOrientation()})
+window.addEventListener('resize',syncTouchDetection)
+window.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'&&!touchDevice){touchDevice=true;document.body.classList.add('touch');handleOrientation()}},true)
+let game,save=read('tls-save',null),s,mode='menu',selected=0,subtitle=0,objective=0,last=0,feed=0,feedTime=0,feedDelay=0,drag=false,loading=false,rotatePaused=false,fsPending=false
 const pad=n=>('0'+n).slice(-2)
+const promptHand='<svg class="promptIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v1"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>'
 function time(){let n=Math.min(419,Math.floor(s.stage*21+s.elapsed/8));return pad((23+Math.floor(n/60))%24)+':'+pad(n%60)}
 const nav=[...document.querySelectorAll('nav button')]
 function select(i){selected=i;nav.forEach((b,j)=>b.classList.toggle('active',i===j))}
 nav.forEach((b,i)=>{b.onmouseenter=b.onfocus=()=>{if(!b.disabled&&selected!==i){select(i);fx('tick')}}})
 function home(){
- closeLock();mode='menu';overlay.hidden=true;hud.hidden=true;menu.hidden=false;$('continue').disabled=!save;select(save?1:0)
+ closeLock();rotatePaused=false;setRotateOverlay(false);mode='menu';overlay.hidden=true;hud.hidden=true;menu.hidden=false;$('continue').disabled=!save;select(save?1:0);syncTouchUI()
 }
 function closeLock(){
  game?.keys.clear();drag=false
@@ -23,7 +33,7 @@ function button(label,id,cls=''){return '<button class="'+cls+'" id="'+id+'">'+l
 function show(type,html,actions={}){
  mode=type;closeLock();hud.hidden=true;overlay.hidden=false;overlay.className=type==='feed'?'cctv':''
  overlay.innerHTML=html;for(let id in actions)$(id).onclick=()=>{fx('tick');actions[id]()}
- overlay.scrollTop=0
+ overlay.scrollTop=0;syncTouchUI()
 }
 function panel(type,kicker,name,content,actions={},wide=false){
  let footer=Object.entries(actions).map(([key,[label]])=>button(label,key)).join('')
@@ -47,7 +57,7 @@ function settings(){
  })
 }
 function controls(){
- panel('controls','Field manual','Controls',[['W A S D','Move'],['Mouse','Look around'],['Shift','Hold to sprint'],['C / Ctrl','Toggle crouch'],['F','Flashlight'],['E / Click','Interact'],['M / Tab','Map & shift book'],['Esc / P','Pause or close']].map(([key,val])=>'<div class="row">'+val+'<kbd>'+key+'</kbd></div>').join('')+'<small>If mouse capture is unavailable, drag to look or use the arrow keys. Use E to interact.</small>',{back:['Back',back]})
+ panel('controls','Field manual','Controls',[['W A S D','Move'],['Mouse','Look around'],['Shift','Hold to sprint'],['C / Ctrl','Toggle crouch'],['F','Flashlight'],['E / Click','Interact'],['M / Tab','Map & shift book'],['Esc / P','Pause or close']].map(([key,val])=>'<div class="row">'+val+'<kbd>'+key+'</kbd></div>').join('')+'<small>If mouse capture is unavailable, drag to look or use the arrow keys. Use E to interact.</small>'+(touchDevice?'<small>Touch: left stick moves, push it forward to sprint, swipe the right side to look, and use the on-screen buttons.</small>':''),{back:['Back',back]})
 }
 $('settings').onclick=settings;$('controls').onclick=controls
 $('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})
@@ -64,6 +74,7 @@ function checkpoint(){
 }
 async function start(resume){
  if(loading)return
+ requestMobileLandscape()
  loading=true
  volumeTo(config.volume/100);startAudio().catch(()=>{})
  s=resume?structuredClone(save):fresh();s.lines??=[3,4,5];s.answered??=0
@@ -75,18 +86,50 @@ async function start(resume){
   game.spawn();game.world.doors.forEach((d,i)=>{d.open=!!s.doors[i];d.t=+d.open;d.group.position.z=d.collider.z=d.z-1.73*d.t})
   menu.hidden=true;checkpoint();game.render(s.stage)
   game.tick(0,s.stage);play()
-  say(resume?'Back at the security desk.  [M] Shift book':'[WASD] Move      [E] Interact      [F] Flashlight      [M] Map',8)
+  say(resume?'Back at the security desk.  [M] Shift book':touchDevice?'Left stick to move · Push forward to sprint · Swipe to look':'[WASD] Move      [E] Interact      [F] Flashlight      [M] Map',8)
   reveal()
  }catch(e){console.error(e);panel('error','Graphics','Unable to enter','<p>Enable WebGL 2 and hardware acceleration, then reload the game.</p>',{back:['Main menu',home]})}
  loading=false
 }
+function isPortrait(){return innerHeight>innerWidth}
+function lockLandscape(){
+ if(!touchDevice)return
+ try{const p=screen.orientation?.lock?.('landscape');if(p?.catch)p.catch(()=>{})}catch{}
+}
+function requestMobileLandscape(){
+ if(!touchDevice)return
+ const root=document.documentElement
+ if(!document.fullscreenElement&&!fsPending&&typeof root.requestFullscreen==='function'){
+  fsPending=true
+  try{Promise.resolve(root.requestFullscreen()).catch(()=>{}).finally(()=>{fsPending=false})}catch{fsPending=false}
+ }
+ lockLandscape()
+}
+function setRotateOverlay(on){const el=$('rotate');if(el)el.hidden=!on;document.body.classList.toggle('rotating',on)}
+function handleOrientation(){
+ if(!touchDevice){if(rotatePaused||!$('rotate').hidden){rotatePaused=false;setRotateOverlay(false)}return}
+ if(isPortrait()){
+  if(mode==='play'){rotatePaused=true;setRotateOverlay(true);pause()}
+  else if(rotatePaused&&mode==='pause')setRotateOverlay(true)
+ }else{
+  setRotateOverlay(false)
+  if(rotatePaused){rotatePaused=false;if(mode==='pause')play()}
+ }
+}
 function play(){
+ requestMobileLandscape()
+ if(touchDevice&&isPortrait()){
+  rotatePaused=true;setRotateOverlay(true)
+  if(mode!=='pause')pause()
+  return
+ }
+ rotatePaused=false;setRotateOverlay(false)
  overlay.hidden=true;overlay.className='';hud.hidden=false;mode='play';game.keys.clear()
- last=performance.now()
- if(!document.pointerLockElement)try{$('scene').requestPointerLock()?.catch(()=>{})}catch{}
+ last=performance.now();syncTouchUI()
+ if(!skipPointerLock()&&!document.pointerLockElement)try{$('scene').requestPointerLock()?.catch(()=>{})}catch{}
 }
 function say(msg,seconds=4){$('sub').textContent=msg;subtitle=seconds}
-function reveal(){objective=8;$('task').innerHTML='<span>'+time()+'　/　Shift log　 [M]</span>'+objectiveText()}
+function reveal(){objective=8;$('task').innerHTML='<span>'+time()+'　/　Shift log'+(touchDevice?'':'　 [M]')+'</span>'+objectiveText()}
 function objectiveText(){
  let count=names=>names.filter(n=>s.flags[n]).length
  return [
@@ -116,24 +159,29 @@ function frame(now){
   $('timecode').textContent='00:'+pad(Math.floor(n/1500)%60)+':'+pad(Math.floor(n/25)%60)+':'+pad(n%25)
  }else if(mode==='play'){
   s.elapsed+=dt
-  const {focus,fear,flash,crouch,stamina}=game.tick(dt,s.stage)
+  const {focus,fear,flash,crouch,stamina,sprint}=game.tick(dt,s.stage)
   if(fear<0){caught();requestAnimationFrame(frame);return}
   $('vignette').style.setProperty('--fear','rgba(109,10,6,'+(fear*.7)+')')
   $('breath').style.width=stamina<.99?stamina*10+'%':'0'
-  $('prompt').innerHTML=focus?'<kbd>E</kbd> '+(focus.collider?(focus.open?'Close':'Open')+' · '+focus.room:focus.label):''
+  $('prompt').innerHTML=focus?(touchDevice?promptHand+' ':'<kbd>E</kbd> ')+(focus.collider?(focus.open?'Close':'Open')+' · '+focus.room:focus.label):''
+  $('prompt').classList.toggle('tappable',!!focus&&touchDevice)
   $('status').innerText=[crouch?'Crouched':'',flash?'Light on':''].filter(Boolean).join('  /  ')
+  if(touchDevice){$('tFlash').classList.toggle('active',flash);$('tCrouch').classList.toggle('active',crouch);$('tInteract').hidden=!focus;$('tInteract').classList.toggle('active',!!focus);$('sprintHint').classList.toggle('active',!!sprint)}
   if((subtitle-=dt)<0)$('sub').textContent=''
   if((objective-=dt)<0)$('task').style.opacity=.0
   else $('task').style.opacity=1
  }else if(mode==='feed'){monitor(dt)}
  requestAnimationFrame(frame)
 }
-document.addEventListener('pointerlockchange',()=>{if(mode==='play'&&!document.pointerLockElement)pause()})
+document.addEventListener('pointerlockchange',()=>{if(!skipPointerLock()&&mode==='play'&&!document.pointerLockElement)pause()})
 document.addEventListener('mousemove',e=>{if(mode==='play'&&(document.pointerLockElement||drag))game.look(e.movementX,e.movementY)})
-$('scene').onmousedown=e=>{if(mode==='play'&&e.button===0){if(document.pointerLockElement)interact();else{drag=true;try{$('scene').requestPointerLock()?.catch(()=>{})}catch{}}}}
+$('scene').onmousedown=e=>{if(mode==='play'&&e.button===0&&!skipPointerLock()){if(document.pointerLockElement)interact();else{drag=true;try{$('scene').requestPointerLock()?.catch(()=>{})}catch{}}}}
 window.addEventListener('mouseup',()=>drag=false)
 window.addEventListener('blur',()=>{if(mode==='play')pause()})
-window.addEventListener('resize',()=>{game?.resize();if(game&&menu.hidden)game.render(s.stage,mode==='feed'?feed:-1)})
+window.addEventListener('resize',()=>{game?.resize();if(game&&menu.hidden)game.render(s.stage,mode==='feed'?feed:-1);handleOrientation()})
+screen.orientation?.addEventListener?.('change',handleOrientation)
+matchMedia('(orientation: portrait)').addEventListener?.('change',handleOrientation)
+document.addEventListener('fullscreenchange',()=>{if(touchDevice&&document.fullscreenElement)lockLandscape()})
 window.addEventListener('keyup',e=>game?.keys.delete(e.code))
 window.addEventListener('keydown',e=>{
  let k=e.code
@@ -166,6 +214,85 @@ window.addEventListener('keydown',e=>{
   if(k==='KeyE')$('scan')?.click()
  }
 })
+// Touch controls: reuse engine keys/look/toggle; each pointer is tracked separately for multi-touch.
+function syncTouchUI(){document.body.classList.toggle('playing',mode==='play');if(mode!=='play'){resetStick();lookPointers.clear();promptTap=null;$('prompt').classList.remove('tappable','pressed','tap');$('tInteract').hidden=true;$('tInteract').classList.remove('pressed');$('sprintHint').classList.remove('active')}}
+const stick=$('stick'),knob=$('stickKnob'),scene=$('scene'),lookPointers=new Map(),stickKeys=['KeyW','KeyA','KeyS','KeyD'],SPRINT_FORWARD=-.75
+let stickId=null,stickX=0,stickY=0,touchPressAt=0,touchPressX=0,touchPressY=0
+function capture(el,id){try{el.setPointerCapture(id)}catch{}}
+function setAutoSprint(on){if(game){if(on)game.keys.add('ShiftLeft');else game.keys.delete('ShiftLeft')}if(!on)$('sprintHint').classList.remove('active')}
+function stickMove(e){
+ const r=stick.getBoundingClientRect(),x0=r.left+r.width/2,y0=r.top+r.height/2
+ let x=(e.clientX-x0)/(r.width/2),y=(e.clientY-y0)/(r.height/2);const m=Math.hypot(x,y)
+ if(m>1){x/=m;y/=m}
+ stickX=x;stickY=y;const travel=r.width/2-26
+ knob.style.transform='translate('+(x*travel)+'px,'+(y*travel)+'px)'
+ if(game){stickKeys.forEach(k=>game.keys.delete(k));if(Math.hypot(x,y)>.22){if(x<-.35)game.keys.add('KeyA');if(x>.35)game.keys.add('KeyD');if(y<-.35)game.keys.add('KeyW');if(y>.35)game.keys.add('KeyS')}}
+ setAutoSprint(y<SPRINT_FORWARD)
+}
+function resetStick(){stickId=null;stickX=stickY=0;knob.style.transform='';if(game)stickKeys.forEach(k=>game.keys.delete(k));setAutoSprint(false)}
+stick.addEventListener('pointerdown',e=>{if((e.pointerType==='mouse'&&!touchDevice)||stickId!==null)return;stickId=e.pointerId;capture(stick,e.pointerId);stickMove(e);e.preventDefault()})
+stick.addEventListener('pointermove',e=>{if(e.pointerId!==stickId)return;stickMove(e);e.preventDefault()})
+for(let ev of['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(ev,e=>{if(e.pointerId===stickId)resetStick()})
+scene.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='mouse'||mode!=='play'||e.clientX<innerWidth*.35)return
+ lookPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});capture(scene,e.pointerId);e.preventDefault()
+})
+scene.addEventListener('pointermove',e=>{
+ const p=lookPointers.get(e.pointerId);if(!p)return
+ if(mode==='play')game?.look(e.clientX-p.x,e.clientY-p.y)
+ lookPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});e.preventDefault()
+})
+for(let ev of['pointerup','pointercancel','lostpointercapture'])scene.addEventListener(ev,e=>lookPointers.delete(e.pointerId))
+function touchPress(id,down,up){
+ const el=$(id)
+ el.addEventListener('pointerdown',e=>{if(e.pointerType==='mouse'&&!touchDevice)return;capture(el,e.pointerId);e.preventDefault();touchPressAt=performance.now();touchPressX=e.clientX;touchPressY=e.clientY;down(el)})
+ if(up)for(let ev of['pointerup','pointercancel','lostpointercapture'])el.addEventListener(ev,e=>{if(e.pointerType!=='mouse'||touchDevice)up(el)})
+}
+// Touch buttons that trigger gameplay actions only fire on a clean tap, never when the finger drags (e.g. a camera swipe crossing the button).
+function touchTap(id,action){
+ const el=$(id);let tap=null
+ el.addEventListener('pointerdown',e=>{if((e.pointerType==='mouse'&&!touchDevice)||tap)return;capture(el,e.pointerId);e.preventDefault();tap={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};el.classList.add('pressed')})
+ el.addEventListener('pointermove',e=>{if(!tap||tap.id!==e.pointerId)return;if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>8){tap.moved=true;el.classList.remove('pressed')}})
+ const end=(e,fire)=>{if(!tap||tap.id!==e.pointerId)return;const t=tap;tap=null;el.classList.remove('pressed');if(fire&&!t.moved){touchPressAt=performance.now();touchPressX=e.clientX;touchPressY=e.clientY;action(el)}}
+ el.addEventListener('pointerup',e=>end(e,true))
+ el.addEventListener('pointercancel',e=>end(e,false))
+ el.addEventListener('lostpointercapture',e=>{if(tap&&tap.id===e.pointerId){tap=null;el.classList.remove('pressed')}})
+}
+touchTap('tInteract',()=>{if(mode==='play'&&game?.focus)interact()})
+touchPress('tFlash',()=>{if(mode==='play')game.toggle('KeyF')})
+touchPress('tCrouch',()=>{if(mode==='play')game.toggle('KeyC')})
+touchPress('tPause',()=>{if(mode==='play')pause()})
+touchPress('tMap',()=>{if(mode==='play')journal()})
+// Contextual prompt is tappable on touch devices; dragging it rotates the camera like a normal swipe and cancels the tap.
+const promptEl=$('prompt')
+let promptTap=null,promptTapTimer=0
+function endPromptTap(e,fire){
+ const p=promptTap;if(!p||p.id!==e.pointerId)return
+ promptTap=null;promptEl.classList.remove('pressed')
+ if(fire&&!p.moved&&mode==='play'&&game?.focus){
+  touchPressAt=performance.now();touchPressX=e.clientX;touchPressY=e.clientY
+  promptEl.classList.add('tap');clearTimeout(promptTapTimer);promptTapTimer=setTimeout(()=>promptEl.classList.remove('tap'),180)
+  interact()
+ }
+ e.preventDefault();e.stopPropagation()
+}
+promptEl.addEventListener('pointerdown',e=>{
+ if((e.pointerType==='mouse'&&!touchDevice)||mode!=='play'||!game?.focus||promptTap)return
+ promptTap={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};promptEl.classList.add('pressed');capture(promptEl,e.pointerId);e.preventDefault();e.stopPropagation()
+})
+promptEl.addEventListener('pointermove',e=>{
+ const p=promptTap;if(!p||p.id!==e.pointerId)return
+ const dx=e.clientX-p.x,dy=e.clientY-p.y
+ if(!p.moved&&Math.hypot(dx,dy)>8){p.moved=true;promptEl.classList.remove('pressed')}
+ if(p.moved&&mode==='play')game?.look(dx,dy)
+ p.x=e.clientX;p.y=e.clientY;e.preventDefault();e.stopPropagation()
+})
+promptEl.addEventListener('pointerup',e=>endPromptTap(e,true))
+promptEl.addEventListener('pointercancel',e=>endPromptTap(e,false))
+promptEl.addEventListener('lostpointercapture',e=>{if(promptTap&&promptTap.id===e.pointerId){promptTap=null;promptEl.classList.remove('pressed')}})
+document.addEventListener('contextmenu',e=>{if(touchDevice&&(e.target===scene||e.target.closest?.('#touchUI')))e.preventDefault()})
+// A touch-button tap that opens a panel hides the button before pointerup; swallow the synthesized click at the same spot so it cannot hit whatever panel button appears under the finger (e.g. CCTV Leave).
+document.addEventListener('click',e=>{if(touchDevice&&performance.now()-touchPressAt<350&&Math.hypot(e.clientX-touchPressX,e.clientY-touchPressY)<32&&!e.target.closest?.('#touchUI')){touchPressAt=0;e.preventDefault();e.stopPropagation()}},true)
 home();requestAnimationFrame(frame)
 
 function journal(){
