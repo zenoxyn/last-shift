@@ -1,0 +1,116 @@
+THE LAST SHIFT — LICENSE
+Copyright (c) 2026 zenoxyn. All rights reserved.
+
+1. DEFINITIONS
+
+   "Software" means the source code, scripts, game design, story, text,
+   artwork, textures, audio, 3D models, build output and documentation
+   distributed in this repository, excluding the Third-Party Components
+   defined in section 7.
+
+   "You" means any individual or legal entity exercising permissions
+   under this license.
+
+2. GRANT OF PERMISSION
+
+   Subject to the terms of this license, the copyright holder grants You
+   a worldwide, royalty-free, non-exclusive, non-transferable,
+   non-sublicensable and revocable license to:
+
+   a. use and play the Software, in source or built form, for personal,
+      educational or other non-commercial purposes;
+   b. make and store copies of the Software, in source or built form,
+      for backup, archival or non-commercial redistribution; and
+   c. publicly share unmodified copies of the Software for
+      non-commercial purposes, provided that You include this license
+      file, retain all copyright and attribution notices, and state
+      clearly that the Software is the property of the copyright holder
+      and is not offered for sale.
+
+3. RESTRICTIONS
+
+   Except with prior written permission from the copyright holder, You
+   may not:
+
+   a. sell, rent, lease, license, sublicense or otherwise distribute the
+      Software, or any copy or derivative of it, for money or any other
+      form of compensation, whether directly or indirectly;
+   b. monetize the Software or any derivative of it, including through
+      advertisements, sponsorship, paid access, subscription, donations
+      tied to access, in-app purchases, or distribution on a platform
+      that charges for access or takes a share of revenue;
+   c. modify, adapt, translate or create derivative works of the
+      Software, or publish such derivatives;
+   d. reverse engineer, decompile or disassemble the Software, except to
+      the extent that such restriction is prohibited by applicable law;
+   e. remove, obscure or alter any copyright, license, trademark or
+      attribution notice contained in the Software;
+   f. claim authorship, ownership or any exclusive right over the
+      Software, or present the Software as Your own work;
+   g. use the name, title, logo or any other identifying mark of the
+      Software or the copyright holder to endorse, promote or advertise
+      any product, service or project; or
+   h. use the Software for any unlawful purpose or in violation of
+      applicable export control or sanctions laws.
+
+4. OWNERSHIP
+
+   This license grants limited permissions only. It does not transfer
+   ownership, and no ownership is implied. The Software is protected by
+   copyright and other intellectual property laws. All rights not
+   expressly granted in section 2 are reserved by the copyright holder.
+
+5. TERMINATION
+
+   This license is effective until terminated. It terminates
+   automatically, without notice, if You fail to comply with any term
+   of this license. On termination You must stop all use of the
+   Software and destroy all copies in Your possession or control.
+   Sections 3, 4, 6, 7 and 8 survive termination.
+
+6. CONTRIBUTIONS
+
+   Any contribution intentionally submitted to this repository is
+   licensed to the copyright holder under the same terms as this
+   license, unless the contribution is accompanied by a separate
+   written agreement.
+
+7. THIRD-PARTY COMPONENTS
+
+   The Software incorporates components licensed by their respective
+   authors, including three.js (MIT) and the Anton, Barlow Condensed and
+   IBM Plex Mono fonts (SIL Open Font License 1.1). Those components
+   remain governed by their own licenses, which are reproduced in
+   public/THIRD-PARTY.txt, and nothing in this license restricts the
+   rights granted by them. Where a component's license conflicts with
+   this one, that component's license prevails for that component.
+
+8. DISCLAIMER OF WARRANTY
+
+   THE SOFTWARE IS PROVIDED "AS IS" AND "AS AVAILABLE", WITHOUT WARRANTY
+   OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE
+   IMPLIED WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+   PURPOSE AND NON-INFRINGEMENT. THE COPYRIGHT HOLDER DOES NOT WARRANT
+   THAT THE SOFTWARE WILL BE ERROR-FREE, SECURE OR UNINTERRUPTED.
+
+9. LIMITATION OF LIABILITY
+
+   TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, THE COPYRIGHT
+   HOLDER SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+   SPECIAL, CONSEQUENTIAL OR EXEMPLARY DAMAGES, INCLUDING LOST PROFITS,
+   LOST DATA, BUSINESS INTERRUPTION OR DAMAGE TO PROPERTY, ARISING OUT
+   OF OR IN CONNECTION WITH THE SOFTWARE OR ITS USE, EVEN IF ADVISED OF
+   THE POSSIBILITY OF SUCH DAMAGES.
+
+10. GOVERNING LAW
+
+    This license is governed by the laws applicable at the copyright
+    holder's place of residence, without regard to conflict-of-law
+    rules. If any provision is held unenforceable, the remaining
+    provisions remain in full effect.
+
+11. COMMERCIAL LICENSING
+
+    For commercial use, modification, redistribution, integration or
+    any other permission outside the scope of section 2, contact the
+    copyright holder to obtain a separate written agreement.
