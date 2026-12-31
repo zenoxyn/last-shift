@@ -1,11 +1,98 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="booting">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>THE LAST SHIFT</title><link rel="icon" href="data:,">
-<link rel="preload" href="/ward.webp" as="image">
+<title>THE LAST SHIFT</title><link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+html,body{margin:0;background:#030506}
+.booting{overflow:hidden}
+.booting body>:not(#boot){visibility:hidden}
+#boot{position:fixed;inset:0;z-index:100;display:grid;place-items:center;overflow:hidden;
+ background:repeating-linear-gradient(transparent 0 2px,#0003 2px 3px),radial-gradient(ellipse at 50% 45%,#13201d 0%,#080e0d 43%,#020404 85%);
+ font:12px/1.4 'Courier New',monospace;color:#c9d1c7;letter-spacing:.13em;text-transform:uppercase;
+ padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+ transition:opacity .42s ease-out}
+#boot.out{opacity:0;pointer-events:none}
+#boot .signal{width:min(78vw,105vh,430px)}
+#boot header,#boot .readoutLine{display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:clamp(10px,2.4vw,12px)}
+#boot header{justify-content:start;letter-spacing:.22em}
+#boot header:before{content:"";width:8px;height:8px;border-radius:50%;background:#f13d30;box-shadow:0 0 10px #f32222aa;animation:recording 1.6s ease-in-out infinite alternate}
+@keyframes recording{to{opacity:.35}}
+#boot svg{display:block;width:100%;height:auto;margin:3% 0 8%;fill:#e4e3d6;stroke:none;letter-spacing:1px;font:900 80px Arial,sans-serif}
+#boot .rail{height:3px;background:#a0b5ac30;margin-bottom:12px}
+#boot .rail div{height:100%;background:#d44437;transform-origin:left;transform:scaleX(0)}
+#boot .readoutLine{color:#afbdb5}
+#boot a{color:#fff;padding:8px}
+@media(prefers-reduced-motion:reduce){#boot{transition:none}#boot header:before{animation:none}}
+</style>
 </head>
 <body>
+<div id="boot" role="status">
+<div class="signal">
+<header>St. Agnes Hospital</header>
+<svg viewBox="0 0 420 66" aria-label="The Last Shift"><text x="0" y="62" textLength="420" lengthAdjust="spacingAndGlyphs">THE LAST SHIFT</text></svg>
+<div class="rail"><div id="bootBar"></div></div>
+<div class="readoutLine"><span id="bootLabel">Loading</span><span id="bootValue">0%</span></div>
+</div>
+</div>
+<script id="startup">
+window.prepareMenu=(()=>{
+ const screen=document.getElementById('boot')
+ const value=document.getElementById('bootValue')
+ const bar=document.getElementById('bootBar')
+ const fonts=['400 1em Anton','500 1em "Barlow Condensed"','600 1em "Barlow Condensed"','400 1em "IBM Plex Mono"']
+ const images=['/ward.webp','/type.webp','/grain.webp']
+ const total=images.length+fonts.length+2
+ let count=0,failed=false
+ function complete(){
+  if(failed)return
+  const ratio=++count/total
+  bar.style.transform='scaleX('+ratio+')'
+  value.textContent=Math.round(100*ratio)+'%'
+ }
+ function fail(){
+  failed=true
+  document.getElementById('bootLabel').textContent='Signal lost'
+  value.innerHTML='<a href="">Retry</a>'
+ }
+ function resourceError(event){
+  if(event.target.matches?.('#gameStyle,script[type=module]'))fail()
+ }
+ window.addEventListener('error',resourceError,true)
+ const artwork=images.map(src=>{
+  const image=new Image()
+  image.src=window.embedded?.[src]||src
+  return image.decode().then(complete)
+ })
+ // Dev injects styles from main.js and the portable build embeds them directly.
+ const sheet=document.getElementById('gameStyle')
+ let started
+ const gameReady=new Promise(resolve=>{started=resolve})
+ const css=sheet ? new Promise((resolve,reject)=>{
+  sheet.onload=resolve
+  sheet.onerror=reject
+  if(sheet.sheet)resolve()
+ }) : gameReady
+ const typography=css.then(()=>{
+  if(sheet)sheet.media='all'
+  complete()
+  return Promise.all(fonts.map(async font=>{
+   const faces=await document.fonts.load(font)
+   if(!faces.length)throw Error('Missing font '+font)
+   complete()
+  }))
+ })
+ Promise.all([...artwork,typography,gameReady]).then(async()=>{
+  await document.fonts.ready
+  window.removeEventListener('error',resourceError,true)
+  document.documentElement.classList.remove('booting')
+  screen.classList.add('out')
+  await Promise.allSettled(screen.getAnimations().map(animation=>animation.finished))
+  screen.remove()
+ }).catch(fail)
+ return ()=>{complete();started()}
+})()
+</script>
 <canvas id="scene"></canvas>
 <div id="hud" hidden>
 <div id="vignette"></div>
@@ -29,21 +116,26 @@
 </nav>
 </main>
 <div id="advice"><svg viewBox="0 0 24 24"><path d="M3 16V11a9 9 0 1 1 18 0v5M3 15a2 2 0 0 1 2-2h2v8H5a2 2 0 0 1-2-2zM21 15a2 2 0 0 0-2-2h-2v8h2a2 2 0 0 0 2-2z"/></svg> Headphones recommended</div>
-<button id="full" aria-label="Toggle fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/></svg></button>
+<button id="full" aria-label="Toggle fullscreen" title="Fullscreen"><svg viewBox="0 0 24 24" aria-hidden="true">
+<path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5"/>
+<g fill="currentColor" stroke="none">
+<path d="M4 3h6v3H6v4H3V4zm10 0h6l1 1v6h-3V6h-4zM3 14h3v4h4v3H4l-1-1zm15 0h3v6l-1 1h-6v-3h4z"/>
+<path d="M7 3h3v7H3V7h4zm7 0h3v4h4v3h-7zM3 14h7v7H7v-4H3zm11 0h7v3h-4v4h-3z"/>
+</g></svg></button>
 </div>
 </section>
 <div id="overlay" hidden></div>
 <div id="touchUI">
-<button id="tPause" class="tbtn corner" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5.5v13M15 5.5v13"/></svg></button>
-<button id="tMap" class="tbtn corner" aria-label="Shift book and map"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2Z M9 4v14 M15 6v14"/></svg></button>
+<button id="tPause" class="tbtn corner" aria-label="Pause"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><path d="M6 4H10v16H5V5zm8 0h5v15l-1 1h-4Z"/></g></svg></button>
+<button id="tMap" class="tbtn corner" aria-label="Shift book and map"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><path d="M2 6.5 7.6 4v13.5L2 20zm7.4-2.5 5.2 2.5V20l-5.2-2.5zM16.4 6.5 22 4v13.5L16.4 20z"/></g></svg></button>
 <div id="stick">
-<div id="sprintZone" aria-hidden="true"><div id="sprintHint"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="16.4" cy="4.6" r="2"/><path d="M15.2 8.2 11.4 12.4"/><path d="M15.2 8.2 18.3 10.1l2-2"/><path d="M15.2 8.2 12.3 8.7l-1.9 2.1"/><path d="M11.4 12.4 15.4 14.4l-1.2 4.4"/><path d="M11.4 12.4 8.3 15.7 5 18.3"/></svg></div></div>
+<div id="sprintZone" aria-hidden="true"><div id="sprintHint"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="17" cy="3.6" r="2.45"/><path d="M10 5.1 14.5 6q1 .2 1.6 1.1l2.2 3 3.1-1.8a1.1 1.1 0 0 1 1.3 1.8l-4 2.9q-1 .6-1.9-.3l-2.1-2.4-2.9 3.6 4.7 .6q1.2.2 1.1 1.6l-1.6 5.6a1.3 1.3 0 0 1-2.55-.52l.8-4.05-6-.32q-2.6-.9-1.1-3.4l4.1-5-1.7-.45-3.5 2.45a1.1 1.1 0 0 1-1.4-1.7L8.5 5.5q.6-.5 1.5-.4Z"/><path d="m7.7 12.8 2.4 2.1-4.2 4.8q-.6.7-1.6.4l-3.1-1.3a1.23 1.23 0 0 1 .7-2.35l2.3.57Z"/></g></svg></div></div>
 <div id="stickKnob"></div>
 </div>
 <div id="touchBtns">
-<button id="tFlash" class="tbtn" aria-label="Toggle flashlight"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.2 9.4 3.8 7v10l4.4-2.4Z"/><path d="M8.2 9.4h11.2a1.6 1.6 0 0 1 1.6 1.6v2a1.6 1.6 0 0 1-1.6 1.6H8.2Z"/><path d="M11.6 12h2.4"/><path d="M2.8 8.9 1.2 7.6M2.4 12H1M2.8 15.1 1.2 16.4"/></svg></button>
-<button id="tCrouch" class="tbtn" aria-label="Toggle crouch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="15.6" cy="4.8" r="2"/><path d="M14 7.7 9.6 12.2"/><path d="M14 8.5l.8 2.8 2.4 1.8"/><path d="M9.6 12.2 15.8 14l-.4 5.5"/><path d="M4 19.5h16"/></svg></button>
-<button id="tInteract" class="tbtn" aria-label="Interact" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v1"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg></button>
+<button id="tFlash" class="tbtn" aria-label="Toggle flashlight"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><g transform="rotate(45 12 12)"><path fill-rule="evenodd" d="M6.7 6.8h10.6V10l-2.5 3.4v9.1l-.9.9h-3.8l-.9-.9v-9.1L6.7 10Zm4.4 7.1v3.4h1.8v-3.4Z"/><path stroke="currentColor" stroke-width="1.9" stroke-linecap="round" d="M12 3.6V.4M7.8 4.1 6.4 1.6M16.2 4.1l1.4-2.5"/></g></g></svg></button>
+<button id="tCrouch" class="tbtn" aria-label="Toggle crouch"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><circle cx="16.6" cy="4.8" r="2.5"/><path d="M11.1 7.1q1.6-1.3 3.1-.2l1.2 1.2 2.1 2.8 3.5-.6a1.2 1.2 0 0 1 .2 2.4l-4.6.9q-.9.1-1.4-.6l-2.1-2.8-3.2 3.5 4.1.3q1.2 0 1.6 1.1l1.5 4.1 1.7.5q.9.4.7 1.6h-4.6l-2-5-6.2.7q-2.9.1-2.2-3.1.3-1.3 1.4-2.3Z"/><path d="m5.2 14.6 3.9-.1 1.8 4q.8 2.7-1.9 2.7H2v-1.1q.1-.9 1.2-1.1l4-.6Z"/></g></svg></button>
+<button id="tInteract" class="tbtn" aria-label="Interact" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor" stroke="none"><path d="M7 14 6.1 5.8a1.32 1.32 0 0 1 2.62-.28l.74 5.55q.08.58.67.51.48-.06.44-.65l-.41-8.1a1.34 1.34 0 0 1 2.68-.12l.38 8.02q.04.56.59.55.55 0 .56-.58l.1-6.86a1.3 1.3 0 0 1 2.6.06l-.1 7.31q0 .6.55.62.55.03.62-.54l.48-4.24a1.23 1.23 0 0 1 2.45.22l-.53 8.03q-.12 2.1-1.44 4.01l-.63.95v2.05H9V20.6L2.3 13.4q-.93-1.1.05-1.93.98-.79 2.2.26Z"/></g></svg></button>
 </div>
 </div>
 <div id="rotate" hidden role="dialog" aria-modal="true" aria-labelledby="rotateTitle">

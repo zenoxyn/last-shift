@@ -34,6 +34,8 @@ nav button.active:before{content:'';position:absolute;left:.23em;border:.28em so
 svg{fill:none;stroke:currentColor;stroke-width:1.7;width:1.55em;height:1.55em}
 #full{bottom:-.6em;right:-.6em;padding:.4em;font-size:1.25em;color:#dadfd7}
 #full:hover,#full:focus-visible{color:white;background:#ffffff20}
+body:not(.touch) #full svg>g,.touch #full svg>path,
+#full[aria-pressed=true] g path:first-child,#full:not([aria-pressed=true]) g path:last-child{display:none}
 #overlay{display:grid;place-items:center;background:#030606b8;backdrop-filter:blur(7px);z-index:10;padding:4vh 4vw;overflow:auto}
 .panel{width:min(92vw,560px);max-height:92vh;overflow:auto;padding:clamp(20px,4vh,42px);background:linear-gradient(130deg,#141c1bfa,#080c0bfa);box-shadow:0 12px 80px #000b;border:1px solid #c6d5ca38}
 h2{font:400 clamp(32px,5vh,61px)/1.14 Anton;text-transform:uppercase;letter-spacing:.045em;margin:14px 0 24px}

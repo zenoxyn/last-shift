@@ -23,7 +23,9 @@ window.addEventListener('pointerdown',e=>{
 },true)
 let game,save=read('tls-save',null),s,mode='menu',selected=0,subtitle=0,objective=0,last=0,feed=0,feedTime=0,feedDelay=0,drag=false,loading=false,rotatePaused=false,fsPending=false
 const pad=n=>('0'+n).slice(-2)
-const promptHand='<svg class="promptIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v1"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>'
+const handIcon=$('tInteract').querySelector('svg').cloneNode(true)
+handIcon.classList.add('promptIcon')
+const promptHand=handIcon.outerHTML
 function time(){let n=Math.min(419,Math.floor(s.stage*21+s.elapsed/8));return pad((23+Math.floor(n/60))%24)+':'+pad(n%60)}
 const nav=[...document.querySelectorAll('nav button')]
 function select(i){selected=i;nav.forEach((b,j)=>b.classList.toggle('active',i===j))}
@@ -229,6 +231,7 @@ document.addEventListener('fullscreenchange',()=>{const active=!!document.fullsc
  else if(mode==='play')pause()})
 window.addEventListener('keyup',e=>game?.keys.delete(e.code))
 window.addEventListener('keydown',e=>{
+ if(document.documentElement.classList.contains('booting'))return
  let k=e.code
  if(e.repeat)return
  if(mode==='menu'){
@@ -362,6 +365,7 @@ document.addEventListener('contextmenu',e=>{if(touchDevice&&(e.target===scene||e
 // A touch-button tap that opens a panel hides the button before pointerup; swallow the synthesized click at the same spot so it cannot hit whatever panel button appears under the finger (e.g. CCTV Leave).
 document.addEventListener('click',e=>{if(touchDevice&&performance.now()-touchPressAt<350&&Math.hypot(e.clientX-touchPressX,e.clientY-touchPressY)<32&&!e.target.closest?.('#touchUI')){touchPressAt=0;e.preventDefault();e.stopPropagation()}},true)
 home();requestAnimationFrame(frame)
+window.prepareMenu()
 
 function journal(){
  let map='<div class="map">'
