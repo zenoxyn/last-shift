@@ -158,6 +158,22 @@ body.touch{
 .touch input[type=range]{height:36px;width:44%;margin:0;touch-action:pan-y}
 .touch input[type=checkbox]{width:24px;height:24px}
 .touch select{min-width:110px}
+/* Scrollbars: match the panel palette instead of the white OS default. */
+*{scrollbar-width:thin;scrollbar-color:#7c332b #0b1211}
+*::-webkit-scrollbar{width:10px;height:10px}
+*::-webkit-scrollbar-track{background:#0b1211}
+*::-webkit-scrollbar-thumb{background:#7c332b;border:2px solid #0b1211;border-radius:999px}
+*::-webkit-scrollbar-thumb:hover{background:#b43329}
+*::-webkit-scrollbar-thumb:active{background:#e34436}
+*::-webkit-scrollbar-corner{background:#0b1211}
+.tabs{display:flex;gap:8px;margin:0 0 18px}
+.tabs .tab{flex:1}
+.tabPane[hidden]{display:none}
+/* Keep the tab bar and Back button reachable; only the pane itself scrolls. */
+[data-screen=controls] .panel{display:flex;flex-direction:column;overflow:hidden}
+[data-screen=controls] .tabPane{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain}
+.manualNotes{display:grid;gap:8px;margin-top:12px}
+.manualNotes small{display:block}
 .manual .row{justify-content:start;gap:14px}
 .manual strong,.manual svg{width:64px;text-align:center;color:#e6b7ab}
 .touch .feedbar{gap:6px;padding:6px 8px;background:#03070691;font-size:clamp(12px,1.7vw,16px)}
@@ -204,6 +220,9 @@ body.touch #prompt.tappable{top:61%;min-height:44px;font-size:18px;max-width:min
  .touch [data-screen=settings] :is(h2,.eyebrow,footer){grid-column:1/-1}
  .touch .manual{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
  .touch .manual .row{gap:6px}
+ .touch [data-screen=controls] .tabs{margin-bottom:6px}
+ .touch [data-screen=controls] .manualNotes{grid-template-columns:1fr 1fr;column-gap:24px;gap:4px 24px;margin-top:6px}
+ .touch [data-screen=controls] .keys{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}
  .touch .row{font-size:17px;gap:5px;min-height:44px}
  .touch .journal p{font-size:17px}
  .touch .panel.wide{display:grid;grid-template-columns:1fr auto;grid-template-rows:auto minmax(0,1fr);padding:6px 14px 10px;height:100%}

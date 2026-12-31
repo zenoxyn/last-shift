@@ -75,12 +75,28 @@ function settings(){
  })
 }
 function controls(){
- if(touchDevice){
-  const rows=[['Move','Drag the left stick'],['Sprint','Hold above the stick while standing'],['Look','Swipe on the right'],['Interact','Tap the prompt or hand'],['tFlash','Toggle flashlight'],['tCrouch','Toggle crouch'],['tMap','Map, objectives and notes'],['tPause','Pause and settings']]
-  const list=rows.map(([key,label])=>'<div class="row">'+(key.startsWith('t')?$(key).querySelector('svg').outerHTML:'<strong>'+key+'</strong>')+'<span>'+label+'</span></div>').join('')
-  return panel('controls','Field manual','Controls','<div class="manual">'+list+'</div><small>When the stamina bar turns red, catch your breath until it clears.</small>',{back:['Back',back]})
+ const icon=id=>$(id).querySelector('svg').outerHTML
+ const keys=[['W A S D','Move'],['Mouse','Look around'],['Shift','Hold to sprint'],['C / Ctrl','Toggle crouch'],['F','Flashlight'],['E / Click','Interact'],['M / Tab','Map & shift book'],['Esc / P','Pause or close']]
+ const desktop='<div class="tabPane" id="paneDesktop" role="tabpanel" aria-labelledby="tabDesktop"><div class="keys">'+keys.map(([key,val])=>'<div class="row">'+val+'<kbd>'+key+'</kbd></div>').join('')+'</div><small>If mouse capture is unavailable, drag or use the arrow keys. Use E to interact.</small></div>'
+ // Reuse the HUD icons so the manual matches the on-screen controls exactly.
+ const rows=[['Move','Drag the left stick',''],['Sprint','Hold the stick above its rim',icon('sprintHint')],['Look','Swipe the right side of the screen',''],['Interact','Tap the prompt or the hand',icon('tInteract')],['Flashlight','Tap to switch on or off',icon('tFlash')],['Crouch','Tap to crouch or stand',icon('tCrouch')],['Shift book','Map, objectives and notes',icon('tMap')],['Pause','Pause and settings',icon('tPause')]]
+ const list=rows.map(([name,label,svg])=>'<div class="row">'+(svg||'<strong>'+name+'</strong>')+'<span>'+label+'</span></div>').join('')
+ const notes=[
+  'Sprint works only while standing. The ring above the stick fills for a moment, then you run for as long as you keep holding it there.',
+  'When the stamina bar turns red, catch your breath until it clears.',
+  'The prompt and the hand button appear when something is in reach. Drag the prompt to look around instead, tap it to use it.',
+  'On the CCTV console use Prev, Next and Leave. Log feed unlocks once the feed settles.'
+ ]
+ const mobile='<div class="tabPane" id="paneMobile" role="tabpanel" aria-labelledby="tabMobile"><div class="manual">'+list+'</div><div class="manualNotes">'+notes.map(t=>'<small>'+t+'</small>').join('')+'</div></div>'
+ panel('controls','Field manual','Controls','<div class="tabs" role="tablist">'+button('Desktop','tabDesktop','tab')+button('Mobile','tabMobile','tab')+'</div>'+desktop+mobile,{back:['Back',back]})
+ const tabs=[$('tabDesktop'),$('tabMobile')],panes=[$('paneDesktop'),$('paneMobile')]
+ tabs.forEach((t,i)=>{t.setAttribute('role','tab');t.setAttribute('aria-controls',panes[i].id)})
+ const showTab=i=>{
+  tabs.forEach((t,j)=>{t.classList.toggle('on',i===j);t.setAttribute('aria-selected',i===j);t.tabIndex=i===j?0:-1})
+  panes.forEach((p,j)=>p.hidden=i!==j)
  }
- panel('controls','Field manual','Controls',[['W A S D','Move'],['Mouse','Look around'],['Shift','Hold to sprint'],['C / Ctrl','Toggle crouch'],['F','Flashlight'],['E / Click','Interact'],['M / Tab','Map & shift book'],['Esc / P','Pause or close']].map(([key,val])=>'<div class="row">'+val+'<kbd>'+key+'</kbd></div>').join('')+'<small>If mouse capture is unavailable, drag to look or use the arrow keys. Use E to interact.</small>',{back:['Back',back]})
+ tabs.forEach((t,i)=>t.onclick=()=>{fx('tick');showTab(i)})
+ showTab(touchDevice?1:0)
 }
 $('settings').onclick=settings;$('controls').onclick=controls
 const full=$('full')
