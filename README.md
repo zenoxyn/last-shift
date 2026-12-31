@@ -4,7 +4,11 @@ A single-player, first-person horror game set inside St. Agnes Hospital on 16 Oc
 
 ## Play
 
-Use a desktop browser with WebGL 2 and hardware acceleration. Headphones are recommended. If flickering light is a concern, turn off Light flicker in Settings before starting. The Low graphics preset lowers resolution and disables flashlight shadows.
+Use a browser with WebGL 2 and hardware acceleration. Headphones are recommended. If flickering light is a concern, turn off Light flicker in Settings before starting. The Low graphics preset limits resolution and disables flashlight shadows.
+
+On a phone or tablet, turn the device sideways. Drag the left stick to walk and hold above its rim to sprint while standing. A red stamina bar means you need to recover. Swipe on the right to look. Tap the prompt or hand to interact, and open the map in the upper right for objectives and clues. Fullscreen and automatic rotation depend on browser support.
+
+### Desktop controls
 
 | Action | Input |
 | --- | --- |
@@ -20,6 +24,8 @@ Use a desktop browser with WebGL 2 and hardware acceleration. Headphones are rec
 If mouse capture is unavailable, drag or use the arrow keys to look and E to interact. Local storage keeps one checkpoint and settings per browser origin. Continue restores completed objectives and returns you to Security. Starting another shift replaces this checkpoint. There are three endings.
 
 ## Development
+
+Run `node mobile.mjs` against the same Vite server as the desktop tests to check touchscreen input and layouts in mobile Chromium. Set CHROME to your browser executable and optionally CAPTURE to an existing folder for screenshots.
 
 Use Node 22.12 or newer. Run `npm ci` and `npm run dev -- --port 3000`. Run `npm run build` for the static site in dist. To create a single-file version with embedded fonts, artwork, textures, code and audio, run `npm run offline` and open dist/The-Last-Shift.html.
 

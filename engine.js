@@ -24,19 +24,23 @@ export function engine(canvas,config){
  let particles=new T.Points(geom,new T.PointsMaterial({size:.009,transparent:true,opacity:.29,color:0xebe7bf,depthWrite:false}))
  scene.add(particles)
  const forward=new T.Vector3(),keys=new Set()
- const player=new T.Vector3()
+ const player=new T.Vector3(),stick=new T.Vector2()
+ const targets=[...world.items,...world.doors],delta=new T.Vector3()
  let yaw=0,pitch=0,crouch=false,flash=false,t=0,foot=0,stamina=1,bob=0,fear=0,heart=0,event=35,fluctuate=0,glitch=0,lockedOut=false
  let focus=null,mode=-1,apparition=0
  function resize(){
-  let scale=Math.min(devicePixelRatio,({Low:540,Medium:940,High:1440})[config.quality]/innerHeight,1.5)
-  renderer.setSize(Math.floor(innerWidth*scale),Math.floor(innerHeight*scale),false)
+  const budget=({Low:520000,Medium:1100000,High:2200000})[config.quality]
+  const ceiling=canvas.ownerDocument.body.classList.contains('touch')?Math.sqrt(budget/(innerWidth*innerHeight)):Infinity
+  let scale=Math.min(ceiling,devicePixelRatio,({Low:540,Medium:940,High:1440})[config.quality]/innerHeight,1.5)
+  const width=Math.floor(innerWidth*scale),height=Math.floor(innerHeight*scale)
+  if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height,false)
   camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();spot.castShadow=config.quality!=='Low';renderer.shadowMap.autoUpdate=false
   canvas.style.filter='brightness('+config.brightness+'%)'
  }
  resize()
  function spawn(){
   player.set(-5.15,1.62,16.33);yaw=-.12;pitch=-.278;flash=false;crouch=false;fear=0;stamina=1;lockedOut=false;bob=0;foot=0;event=24
-  hunter.hide(30);stillTime=0;apparition=0;keys.clear()
+  stick.set(0,0);hunter.hide(30);stillTime=0;apparition=0;keys.clear()
  }
  spawn()
  function look(x,y){
@@ -45,11 +49,11 @@ export function engine(canvas,config){
  function toggle(which){if(which==='KeyF'){flash=!flash;fx('switch')}else crouch=!crouch}
  function aim(){
   let best=9;focus=null
-  for(let item of [...world.items,...world.doors]){
+  for(let item of targets){
    if(!item.group.visible)continue
    let door=!!item.collider,x=item.x,z=item.z
-   let point=new T.Vector3(x,door?clamp(player.y+forward.y*distance(player,item),.23,2.26):item.y,z)
-   let delta=point.sub(player),dist=delta.length()
+   delta.set(x,door?clamp(player.y+forward.y*distance(player,item),.23,2.26):item.y,z)
+   let dist=delta.sub(player).length()
    if(dist>(door?2.32:2.45))continue
    let dot=forward.dot(delta.normalize()),error=Math.sqrt(Math.max(0,1-dot*dot))*dist
    if(dot<.22||error>(door?.91:.31)+dist*.078||!clearLine(player,item,world.blocks,item.collider))continue
@@ -116,11 +120,12 @@ export function engine(canvas,config){
   let down=k=>+keys.has(k)
   let x=down('KeyD')-down('KeyA'),z=down('KeyS')-down('KeyW')
   if(!document.pointerLockElement)look((down('ArrowRight')-down('ArrowLeft'))*dt*720,(down('ArrowDown')-down('ArrowUp'))*dt*560)
+  if(!x&&!z){x=stick.x;z=stick.y}
   let moving=!!(x||z)
   if(stamina>.32)lockedOut=false
   let sprint=moving&&(down('ShiftLeft')||down('ShiftRight'))&&!crouch&&!lockedOut
   stamina=clamp(stamina+dt*(sprint?-.146:.087),0,1);if(stamina<=0)lockedOut=true
-  let v=(crouch?1.03:sprint?4.12:2.03)*dt/(Math.hypot(x,z)||1)
+  let v=(crouch?1.03:sprint?4.12:2.03)*dt/Math.max(1,Math.hypot(x,z))
   let X=player.x,Z=player.z
   move((x*Math.cos(yaw)+z*Math.sin(yaw))*v,(z*Math.cos(yaw)-x*Math.sin(yaw))*v)
   let step=Math.hypot(player.x-X,player.z-Z)
@@ -159,12 +164,12 @@ export function engine(canvas,config){
   heart-=dt
   if(fear>.15&&heart<=0){heart=1.36-fear*.72;fx('heart',null,fear)}
   render(stage)
-  return {focus:aim(),fear,crouch,flash,stamina,sprint,yaw}
+  return {focus:aim(),fear,crouch,flash,stamina,sprint,lockedOut,yaw}
  }
  function scare(){glitch=.84;fluctuate=2;fx('drop')}
  function updateItems(s){
   for(let id of ['band','fuse'])world.pickups[id].group.visible=id==='band'?s.stage<=11:s.stage===4
   for(let d of world.doors)if(d.room==='Isolation'&&s.stage<11){d.locked=true;d.open=false}else d.locked=false
  }
- return {world,player,hunter,keys,look,toggle,slide,resize,tick,render,spawn,scare,updateItems,get yaw(){return yaw},get focus(){return focus}}
+ return {world,player,hunter,stick,keys,look,toggle,slide,resize,tick,render,spawn,scare,updateItems,get yaw(){return yaw},get focus(){return focus}}
 }

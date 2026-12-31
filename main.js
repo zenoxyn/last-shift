@@ -6,15 +6,21 @@ const $=id=>document.getElementById(id),menu=$('menu'),hud=$('hud'),overlay=$('o
 const read=(key,fallback)=>{try{return JSON.parse(localStorage.getItem(key))||fallback}catch{return fallback}}
 const store=(key,value)=>{try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
 const config=read('tls-config',{quality:'Medium',sensitivity:5,volume:72,brightness:112,fov:71,bob:true,flicker:true})
-let coarsePointer=matchMedia('(pointer: coarse)').matches,touchDevice=false
-const smallScreen=()=>Math.min(innerWidth,innerHeight)<540
-const skipPointerLock=()=>coarsePointer||smallScreen()
-function detectTouchDevice(){return coarsePointer||'ontouchstart' in window||navigator.maxTouchPoints>0||/Android|iPhone|iPad|iPod|IEMobile|Opera Mini/i.test(navigator.userAgent)||smallScreen()}
-function syncTouchDetection(){coarsePointer=matchMedia('(pointer: coarse)').matches;touchDevice=detectTouchDevice();document.body.classList.toggle('touch',touchDevice)}
-syncTouchDetection()
-matchMedia('(pointer: coarse)').addEventListener?.('change',()=>{syncTouchDetection();handleOrientation()})
-window.addEventListener('resize',syncTouchDetection)
-window.addEventListener('pointerdown',e=>{if(e.pointerType!=='mouse'&&!touchDevice){touchDevice=true;document.body.classList.add('touch');handleOrientation()}},true)
+// Older saves may contain the former volume checkbox value.
+if(typeof config.volume==='boolean')config.volume=config.volume?72:0
+const coarse=matchMedia('(pointer: coarse)')
+let touchDevice=coarse.matches
+const skipPointerLock=()=>touchDevice
+function inputMode(touch){
+ touchDevice=touch
+ document.body.classList.toggle('touch',touch)
+}
+inputMode(touchDevice)
+coarse.addEventListener?.('change',()=>{inputMode(coarse.matches);handleOrientation()})
+window.addEventListener('pointerdown',e=>{
+ if(e.pointerType==='touch'&&!touchDevice){inputMode(true);handleOrientation()}
+ else if(e.pointerType==='mouse'&&mode==='menu'&&!coarse.matches)inputMode(false)
+},true)
 let game,save=read('tls-save',null),s,mode='menu',selected=0,subtitle=0,objective=0,last=0,feed=0,feedTime=0,feedDelay=0,drag=false,loading=false,rotatePaused=false,fsPending=false
 const pad=n=>('0'+n).slice(-2)
 const promptHand='<svg class="promptIcon" viewBox="0 0 24 24" aria-hidden="true"><path d="M18 11V6a2 2 0 0 0-4 0v1"/><path d="M14 10V4a2 2 0 0 0-4 0v2"/><path d="M10 10.5V6a2 2 0 0 0-4 0v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>'
@@ -30,9 +36,13 @@ function closeLock(){
  if(document.pointerLockElement)document.exitPointerLock()
 }
 function button(label,id,cls=''){return '<button class="'+cls+'" id="'+id+'">'+label+'</button>'}
+function touchText(text){
+ return text.replace('Check [M]','Check the shift book').replace('Consult [M]','Consult the shift book')
+  .replace('[M] opens','The map button opens').replace(/\s*\[[ME]\]/g,'')
+}
 function show(type,html,actions={}){
- mode=type;closeLock();hud.hidden=true;overlay.hidden=false;overlay.className=type==='feed'?'cctv':''
- overlay.innerHTML=html;for(let id in actions)$(id).onclick=()=>{fx('tick');actions[id]()}
+ mode=type;closeLock();hud.hidden=true;overlay.hidden=false;overlay.dataset.screen=type;overlay.className=type==='feed'?'cctv':''
+ overlay.innerHTML=touchDevice?touchText(html):html;for(let id in actions)$(id).onclick=()=>{fx('tick');actions[id]()}
  overlay.scrollTop=0;syncTouchUI()
 }
 function panel(type,kicker,name,content,actions={},wide=false){
@@ -43,24 +53,45 @@ function pause(){
  panel('pause','St. Agnes  /  '+time(),'Shift paused','<p>'+objectiveText()+'</p><small>Progress saved at the last objective.</small>',{resume:['Resume',play],prefs:['Settings',settings],keys:['Controls',controls],quit:['Main menu',home]})
 }
 function back(){menu.hidden?pause():home()}
+let preview=0
 function settings(){
  let content=''
  for(let [k,label,min,max] of [['quality','Graphics',['Low','Medium','High']],['brightness','Brightness',70,175],['fov','Field of view',58,90],['sensitivity','Look sensitivity',1,12],['volume','Volume',0,100],['bob','Head movement'],['flicker','Light flicker']]){
   let val=config[k]
-  content+='<label class="row">'+label+(Array.isArray(min)?'<select id="'+k+'">'+min.map(x=>'<option '+(x===val?'selected':'')+'>'+x+'</option>').join('')+'</select>':min?'<small id="'+k+'Val">'+val+'</small><input type="range" id="'+k+'" min="'+min+'" max="'+max+'" value="'+val+'">':'<input type="checkbox" id="'+k+'" '+(val?'checked':'')+'>')+'</label>'
+  content+='<label class="row">'+label+(Array.isArray(min)?'<select id="'+k+'">'+min.map(x=>'<option '+(x===val?'selected':'')+'>'+x+'</option>').join('')+'</select>':min!==undefined?'<small id="'+k+'Val">'+val+'</small><input type="range" id="'+k+'" min="'+min+'" max="'+max+'" value="'+val+'">':'<input type="checkbox" id="'+k+'" '+(val?'checked':'')+'>')+'</label>'
  }
  panel('settings','System','Settings',content,{back:['Back',back]})
  overlay.querySelectorAll('input,select').forEach(el=>el.oninput=()=>{
   config[el.id]=el.type==='checkbox'?el.checked:el.type==='range'?+el.value:el.value
   if($(el.id+'Val'))$(el.id+'Val').textContent=el.value
-  volumeTo(config.volume/100);store('tls-config',config);game?.resize();if(game&&menu.hidden)game.render(s.stage)
+  volumeTo(config.volume/100);store('tls-config',config);if(['quality','brightness','fov'].includes(el.id)&&game&&!preview){
+   preview=requestAnimationFrame(()=>{
+    preview=0;game.resize()
+    if(mode==='settings'&&menu.hidden)game.render(s.stage)
+   })
+  }
  })
 }
 function controls(){
- panel('controls','Field manual','Controls',[['W A S D','Move'],['Mouse','Look around'],['Shift','Hold to sprint'],['C / Ctrl','Toggle crouch'],['F','Flashlight'],['E / Click','Interact'],['M / Tab','Map & shift book'],['Esc / P','Pause or close']].map(([key,val])=>'<div class="row">'+val+'<kbd>'+key+'</kbd></div>').join('')+'<small>If mouse capture is unavailable, drag to look or use the arrow keys. Use E to interact.</small>'+(touchDevice?'<small>Touch: left stick moves, drag beyond its rim into the sprint zone above and hold to sprint, swipe the right side to look, and use the on-screen buttons.</small>':''),{back:['Back',back]})
+ if(touchDevice){
+  const rows=[['Move','Drag the left stick'],['Sprint','Hold above the stick while standing'],['Look','Swipe on the right'],['Interact','Tap the prompt or hand'],['tFlash','Toggle flashlight'],['tCrouch','Toggle crouch'],['tMap','Map, objectives and notes'],['tPause','Pause and settings']]
+  const list=rows.map(([key,label])=>'<div class="row">'+(key.startsWith('t')?$(key).querySelector('svg').outerHTML:'<strong>'+key+'</strong>')+'<span>'+label+'</span></div>').join('')
+  return panel('controls','Field manual','Controls','<div class="manual">'+list+'</div><small>When the stamina bar turns red, catch your breath until it clears.</small>',{back:['Back',back]})
+ }
+ panel('controls','Field manual','Controls',[['W A S D','Move'],['Mouse','Look around'],['Shift','Hold to sprint'],['C / Ctrl','Toggle crouch'],['F','Flashlight'],['E / Click','Interact'],['M / Tab','Map & shift book'],['Esc / P','Pause or close']].map(([key,val])=>'<div class="row">'+val+'<kbd>'+key+'</kbd></div>').join('')+'<small>If mouse capture is unavailable, drag to look or use the arrow keys. Use E to interact.</small>',{back:['Back',back]})
 }
 $('settings').onclick=settings;$('controls').onclick=controls
-$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen().catch(()=>{})
+const full=$('full')
+full.hidden=!document.fullscreenEnabled||!document.documentElement.requestFullscreen
+let autoFull=true
+full.onclick=async()=>{
+ try{
+  autoFull=!document.fullscreenElement
+  if(autoFull)await document.documentElement.requestFullscreen()
+  else await document.exitFullscreen()
+ }catch{full.hidden=true}
+}
+$('rotateBack').onclick=home
 $('new').onclick=()=>save?panel('confirm','Night security','New shift','<p>Replace the saved shift and start again?</p>',{cancel:['Cancel',home],begin:['Start over',()=>start(false)]}):start(false)
 $('continue').onclick=()=>start(true)
 function fresh(){
@@ -84,9 +115,9 @@ async function start(resume){
  try{
   game??=engine($('scene'),config)
   game.spawn();game.world.doors.forEach((d,i)=>{d.open=!!s.doors[i];d.t=+d.open;d.group.position.z=d.collider.z=d.z-1.73*d.t})
-  menu.hidden=true;checkpoint();game.render(s.stage)
+  menu.hidden=true;checkpoint()
   game.tick(0,s.stage);play()
-  say(resume?'Back at the security desk.  [M] Shift book':touchDevice?'Left stick to move · Drag up past the stick to sprint · Swipe to look':'[WASD] Move      [E] Interact      [F] Flashlight      [M] Map',8)
+  say(resume?'Back at the security desk.  [M] Shift book':touchDevice?'Left stick to move · Swipe right side to look':'[WASD] Move      [E] Interact      [F] Flashlight      [M] Map',8)
   reveal()
  }catch(e){console.error(e);panel('error','Graphics','Unable to enter','<p>Enable WebGL 2 and hardware acceleration, then reload the game.</p>',{back:['Main menu',home]})}
  loading=false
@@ -97,7 +128,7 @@ function lockLandscape(){
  try{const p=screen.orientation?.lock?.('landscape');if(p?.catch)p.catch(()=>{})}catch{}
 }
 function requestMobileLandscape(){
- if(!touchDevice)return
+ if(!touchDevice||!autoFull)return
  const root=document.documentElement
  if(!document.fullscreenElement&&!fsPending&&typeof root.requestFullscreen==='function'){
   fsPending=true
@@ -113,7 +144,7 @@ function handleOrientation(){
   else if(rotatePaused&&mode==='pause')setRotateOverlay(true)
  }else{
   setRotateOverlay(false)
-  if(rotatePaused){rotatePaused=false;if(mode==='pause')play()}
+  if(rotatePaused){rotatePaused=false;if(mode==='pause'&&!document.hidden)play()}
  }
 }
 function play(){
@@ -128,8 +159,8 @@ function play(){
  last=performance.now();syncTouchUI()
  if(!skipPointerLock()&&!document.pointerLockElement)try{$('scene').requestPointerLock()?.catch(()=>{})}catch{}
 }
-function say(msg,seconds=4){$('sub').textContent=msg;subtitle=seconds}
-function reveal(){objective=8;$('task').innerHTML='<span>'+time()+'　/　Shift log'+(touchDevice?'':'　 [M]')+'</span>'+objectiveText()}
+function say(msg,seconds=4){$('sub').textContent=touchDevice?touchText(msg):msg;subtitle=seconds}
+function reveal(){objective=8;$('task').innerHTML='<span>'+time()+'　/　Shift log'+(touchDevice?'':'　 [M]')+'</span>'+(touchDevice?touchText(objectiveText()):objectiveText())}
 function objectiveText(){
  let count=names=>names.filter(n=>s.flags[n]).length
  return [
@@ -152,6 +183,7 @@ function objectiveText(){
  'Reach the south exit.'
  ][s.stage]
 }
+let lastPrompt=''
 function frame(now){
  const dt=Math.max(0,Math.min(.08,(now-last)/1000));last=now
  if(mode==='menu'){
@@ -160,15 +192,20 @@ function frame(now){
  }else if(mode==='play'){
   s.elapsed+=dt
   updateSprintHold(now)
-  const {focus,fear,flash,crouch,stamina,sprint}=game.tick(dt,s.stage)
+  const {focus,fear,flash,crouch,stamina,sprint,lockedOut}=game.tick(dt,s.stage)
   if(fear<0){caught();requestAnimationFrame(frame);return}
   $('vignette').style.setProperty('--fear','rgba(109,10,6,'+(fear*.7)+')')
-  $('breath').style.width=stamina<.99?stamina*10+'%':'0'
-  $('prompt').innerHTML=focus?(touchDevice?promptHand+' ':'<kbd>E</kbd> ')+(focus.collider?(focus.open?'Close':'Open')+' · '+focus.room:focus.label):''
+  const bar=$('breath')
+  bar.hidden=stamina>=.99
+  bar.style.setProperty('--remaining',stamina)
+  bar.classList.toggle('empty',lockedOut)
+  const label=focus?(touchDevice?promptHand+' ':'<kbd>E</kbd> ')+(focus.collider?(focus.open?'Close':'Open')+' · '+focus.room:focus.label):''
+  if(label!==lastPrompt){$('prompt').innerHTML=label;lastPrompt=label}
   $('prompt').classList.toggle('tappable',!!focus&&touchDevice)
-  $('status').innerText=[crouch?'Crouched':'',flash?'Light on':''].filter(Boolean).join('  /  ')
+  const status=[crouch?'Crouched':'',flash?'Light on':''].filter(Boolean).join('  /  ')
+  if($('status').textContent!==status)$('status').textContent=status
   if(touchDevice){$('tFlash').classList.toggle('active',flash);$('tCrouch').classList.toggle('active',crouch);$('tInteract').hidden=!focus;$('tInteract').classList.toggle('active',!!focus);$('sprintHint').classList.toggle('active',!!sprint);$('sprintZone').classList.toggle('active',!!sprint)}
-  if((subtitle-=dt)<0)$('sub').textContent=''
+  if(subtitle>=0&&(subtitle-=dt)<0)$('sub').textContent=''
   if((objective-=dt)<0)$('task').style.opacity=.0
   else $('task').style.opacity=1
  }else if(mode==='feed'){monitor(dt)}
@@ -178,11 +215,18 @@ document.addEventListener('pointerlockchange',()=>{if(!skipPointerLock()&&mode==
 document.addEventListener('mousemove',e=>{if(mode==='play'&&(document.pointerLockElement||drag))game.look(e.movementX,e.movementY)})
 $('scene').onmousedown=e=>{if(mode==='play'&&e.button===0&&!skipPointerLock()){if(document.pointerLockElement)interact();else{drag=true;try{$('scene').requestPointerLock()?.catch(()=>{})}catch{}}}}
 window.addEventListener('mouseup',()=>drag=false)
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&mode==='play')pause()})
 window.addEventListener('blur',()=>{if(mode==='play')pause()})
 window.addEventListener('resize',()=>{game?.resize();if(game&&menu.hidden)game.render(s.stage,mode==='feed'?feed:-1);handleOrientation()})
 screen.orientation?.addEventListener?.('change',handleOrientation)
 matchMedia('(orientation: portrait)').addEventListener?.('change',handleOrientation)
-document.addEventListener('fullscreenchange',()=>{if(touchDevice&&document.fullscreenElement)lockLandscape()})
+document.addEventListener('fullscreenchange',()=>{const active=!!document.fullscreenElement
+ full.setAttribute('aria-pressed',active)
+ full.title=active?'Exit fullscreen':'Fullscreen'
+ if(!touchDevice)return
+ autoFull=active
+ if(active)lockLandscape()
+ else if(mode==='play')pause()})
 window.addEventListener('keyup',e=>game?.keys.delete(e.code))
 window.addEventListener('keydown',e=>{
  let k=e.code
@@ -197,7 +241,7 @@ window.addEventListener('keydown',e=>{
   if(mode==='play')pause()
   else if(['controls','settings','confirm'].includes(mode))back()
   else if(mode==='pause')play()
-  else if(['note','journal','puzzle','feed'].includes(mode))play()
+  else if(['note','journal','puzzle','keypad','feed'].includes(mode))play()
   return
  }
  if(k==='Tab'||k==='KeyM'){
@@ -208,7 +252,7 @@ window.addEventListener('keydown',e=>{
   if(k==='KeyE')interact()
   if(['KeyF','KeyC','ControlLeft','ControlRight'].includes(k))game.toggle(k)
  }else if(mode==='note'&&k==='KeyE')$('dismiss')?.click()
- else if(mode==='puzzle'&&/^[0-9]$/.test(e.key))$('n'+e.key)?.click()
+ else if(mode==='keypad'&&/^[0-9]$/.test(e.key))$('n'+e.key)?.click()
  else if(mode==='feed'){
   if(k==='ArrowRight'||k==='KeyD')changeFeed(1)
   if(k==='ArrowLeft'||k==='KeyA')changeFeed(-1)
@@ -217,8 +261,8 @@ window.addEventListener('keydown',e=>{
 })
 // Touch controls: reuse engine keys/look/toggle; each pointer is tracked separately for multi-touch.
 function syncTouchUI(){document.body.classList.toggle('playing',mode==='play');if(mode!=='play'){resetStick();lookPointers.clear();promptTap=null;$('prompt').classList.remove('tappable','pressed','tap');$('tInteract').hidden=true;$('tInteract').classList.remove('pressed')}}
-const stick=$('stick'),knob=$('stickKnob'),zone=$('sprintZone'),hint=$('sprintHint'),scene=$('scene'),lookPointers=new Map(),stickKeys=['KeyW','KeyA','KeyS','KeyD'],SPRINT_HOLD=200
-let stickId=null,stickX=0,stickY=0,touchPressAt=0,touchPressX=0,touchPressY=0,sprintHeld=false,sprintActive=false,sprintHoldStart=0
+const stick=$('stick'),knob=$('stickKnob'),zone=$('sprintZone'),hint=$('sprintHint'),scene=$('scene'),lookPointers=new Map(),SPRINT_HOLD=150
+let stickId=null,touchPressAt=0,touchPressX=0,touchPressY=0,sprintHeld=false,sprintActive=false,sprintHoldStart=0
 function capture(el,id){try{el.setPointerCapture(id)}catch{}}
 function stopMobileSprint(){
  sprintHeld=false;sprintActive=false;sprintHoldStart=0
@@ -240,13 +284,19 @@ function stickMove(e){
  const r=stick.getBoundingClientRect(),x0=r.left+r.width/2,y0=r.top+r.height/2
  let x=(e.clientX-x0)/(r.width/2),y=(e.clientY-y0)/(r.height/2);const m=Math.hypot(x,y)
  if(m>1){x/=m;y/=m}
- stickX=x;stickY=y;const travel=r.width/2-26
+ const travel=(r.width-knob.offsetWidth)/2
  knob.style.transform='translate('+(x*travel)+'px,'+(y*travel)+'px)'
- if(game){stickKeys.forEach(k=>game.keys.delete(k));if(Math.hypot(x,y)>.22){if(x<-.35)game.keys.add('KeyA');if(x>.35)game.keys.add('KeyD');if(y<-.35)game.keys.add('KeyW');if(y>.35)game.keys.add('KeyS')}}
- const z=zone.getBoundingClientRect()
- setSprintZone(e.clientX>=z.left&&e.clientX<=z.right&&e.clientY>=z.top&&e.clientY<=z.bottom&&Math.hypot(e.clientX-x0,e.clientY-y0)>r.width/2)
+ // Radial dead zone, full walk near the rim. Keep sprint engaged through small thumb drift.
+ const gain=Math.min(1,Math.max(0,(m-.16)/.72))/(Math.min(m,1)||1)
+ game.stick.set(x*gain,y*gain)
+ const running=sprintHeld||sprintActive
+ setSprintZone(y0-e.clientY>r.height*(running?.49:.58)&&Math.abs(x)<(running?.68:.51))
 }
-function resetStick(){stickId=null;stickX=stickY=0;knob.style.transform='';if(game)stickKeys.forEach(k=>game.keys.delete(k));stopMobileSprint()}
+function resetStick(){stickId=null;knob.style.transform='';game?.stick.set(0,0);stopMobileSprint()}
+function swipe(dx,dy){
+ const scale=1050/Math.max(300,Math.min(innerHeight,600))
+ game.look(dx*scale,dy*scale*.82)
+}
 stick.addEventListener('pointerdown',e=>{if((e.pointerType==='mouse'&&!touchDevice)||stickId!==null)return;stickId=e.pointerId;capture(stick,e.pointerId);stickMove(e);e.preventDefault()})
 stick.addEventListener('pointermove',e=>{if(e.pointerId!==stickId)return;stickMove(e);e.preventDefault()})
 for(let ev of['pointerup','pointercancel','lostpointercapture'])stick.addEventListener(ev,e=>{if(e.pointerId===stickId)resetStick()})
@@ -256,7 +306,7 @@ scene.addEventListener('pointerdown',e=>{
 })
 scene.addEventListener('pointermove',e=>{
  const p=lookPointers.get(e.pointerId);if(!p)return
- if(mode==='play')game?.look(e.clientX-p.x,e.clientY-p.y)
+ if(mode==='play')swipe(e.clientX-p.x,e.clientY-p.y)
  lookPointers.set(e.pointerId,{x:e.clientX,y:e.clientY});e.preventDefault()
 })
 for(let ev of['pointerup','pointercancel','lostpointercapture'])scene.addEventListener(ev,e=>lookPointers.delete(e.pointerId))
@@ -268,9 +318,9 @@ function touchPress(id,down,up){
 // Touch buttons that trigger gameplay actions only fire on a clean tap, never when the finger drags (e.g. a camera swipe crossing the button).
 function touchTap(id,action){
  const el=$(id);let tap=null
- el.addEventListener('pointerdown',e=>{if((e.pointerType==='mouse'&&!touchDevice)||tap)return;capture(el,e.pointerId);e.preventDefault();tap={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};el.classList.add('pressed')})
+ el.addEventListener('pointerdown',e=>{if((e.pointerType==='mouse'&&!touchDevice)||tap)return;capture(el,e.pointerId);e.preventDefault();tap={target:game.focus,id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};el.classList.add('pressed')})
  el.addEventListener('pointermove',e=>{if(!tap||tap.id!==e.pointerId)return;if(Math.hypot(e.clientX-tap.x,e.clientY-tap.y)>8){tap.moved=true;el.classList.remove('pressed')}})
- const end=(e,fire)=>{if(!tap||tap.id!==e.pointerId)return;const t=tap;tap=null;el.classList.remove('pressed');if(fire&&!t.moved){touchPressAt=performance.now();touchPressX=e.clientX;touchPressY=e.clientY;action(el)}}
+ const end=(e,fire)=>{if(!tap||tap.id!==e.pointerId)return;const t=tap;tap=null;el.classList.remove('pressed');if(fire&&!t.moved&&t.target===game.focus){touchPressAt=performance.now();touchPressX=e.clientX;touchPressY=e.clientY;action(el)}}
  el.addEventListener('pointerup',e=>end(e,true))
  el.addEventListener('pointercancel',e=>end(e,false))
  el.addEventListener('lostpointercapture',e=>{if(tap&&tap.id===e.pointerId){tap=null;el.classList.remove('pressed')}})
@@ -286,7 +336,7 @@ let promptTap=null,promptTapTimer=0
 function endPromptTap(e,fire){
  const p=promptTap;if(!p||p.id!==e.pointerId)return
  promptTap=null;promptEl.classList.remove('pressed')
- if(fire&&!p.moved&&mode==='play'&&game?.focus){
+ if(fire&&!p.moved&&mode==='play'&&game?.focus===p.target){
   touchPressAt=performance.now();touchPressX=e.clientX;touchPressY=e.clientY
   promptEl.classList.add('tap');clearTimeout(promptTapTimer);promptTapTimer=setTimeout(()=>promptEl.classList.remove('tap'),180)
   interact()
@@ -295,13 +345,14 @@ function endPromptTap(e,fire){
 }
 promptEl.addEventListener('pointerdown',e=>{
  if((e.pointerType==='mouse'&&!touchDevice)||mode!=='play'||!game?.focus||promptTap)return
- promptTap={id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};promptEl.classList.add('pressed');capture(promptEl,e.pointerId);e.preventDefault();e.stopPropagation()
+ promptTap={target:game.focus,id:e.pointerId,x:e.clientX,y:e.clientY,moved:false};promptEl.classList.add('pressed');capture(promptEl,e.pointerId);e.preventDefault();e.stopPropagation()
 })
 promptEl.addEventListener('pointermove',e=>{
  const p=promptTap;if(!p||p.id!==e.pointerId)return
  const dx=e.clientX-p.x,dy=e.clientY-p.y
  if(!p.moved&&Math.hypot(dx,dy)>8){p.moved=true;promptEl.classList.remove('pressed')}
- if(p.moved&&mode==='play')game?.look(dx,dy)
+ if(!p.moved)return
+ if(mode==='play')swipe(dx,dy)
  p.x=e.clientX;p.y=e.clientY;e.preventDefault();e.stopPropagation()
 })
 promptEl.addEventListener('pointerup',e=>endPromptTap(e,true))
@@ -320,9 +371,15 @@ function journal(){
  })
  map+='<div style="grid-area:1/2/2/5">North link</div><div style="grid-area:12/2/13/5">South link</div><div style="grid-area:13/3/14/4">Exit</div>'
  let {x,z}=game.player
- map+='<i style="left:'+((x+9)/30*100)+'%;top:'+((z+22)/44*92)+'%;transform:translate(-50%,-50%) rotate('+(-game.yaw)+'rad)">▲</i></div>'
+ // Project the longer end rooms and short connecting corridors onto the schematic.
+ const bands=x>=2&&x<=10?[-22,-18,-5.5,5.5,18,22]:[-22,-20,-12,-4,4,12,20,22]
+ const rows=bands.length===6?[0,1,4,8,11,12]:[0,1,3,5,7,9,11,12]
+ let i=0
+ while(i<bands.length-2&&z>bands[i+1])i++
+ const markerRow=rows[i]+(z-bands[i])/(bands[i+1]-bands[i])*(rows[i+1]-rows[i])
+ map+='<i style="left:'+((x+9)/30*100)+'%;top:'+(markerRow/13*100)+'%;transform:translate(-50%,-50%) rotate('+(-game.yaw)+'rad)">▲</i></div>'
  let logs=s.notes.slice(-6).reverse().map(m=>'<p>'+m+'</p>').join('')
- panel('journal',time()+'  /  West & East wings','Shift book','<div class="journal">'+map+'<div><small>CURRENT OBJECTIVE</small><p>'+objectiveText()+'</p><small>RECENT ENTRIES</small>'+logs+'</div></div><small>▲ Your position　 /　 The centre rooms connect both wings.</small>',{back:['Close  [M]',play]},true)
+ panel('journal',time()+'  /  West & East wings','Shift book','<div class="journal">'+map+'<div><small class="mapKey">'+time()+'  /  ▲ Your position</small><small>CURRENT OBJECTIVE</small><p>'+objectiveText()+'</p><small>RECENT ENTRIES</small>'+logs+'</div></div><small>▲ Your position　 /　 The centre rooms connect both wings.</small>',{back:['Close  [M]',play]},true)
 }
 function advance(n,note){
  s.stage=n
@@ -346,7 +403,7 @@ function codePanel(title,hint,answer,success){
    else $('digits').textContent=input.padEnd(answer.length,'_')
   }
  }
- panel('puzzle','Access control',title,'<p>'+hint+'</p><div id="digits" class="readout">'+'_'.repeat(answer.length)+'</div><div class="grid">'+grid+'</div>',{cancel:['Back',play]})
+ panel('keypad','Access control',title,'<p>'+hint+'</p><div id="digits" class="readout">'+'_'.repeat(answer.length)+'</div><div class="grid">'+grid+'</div>',{cancel:['Back',play]})
  for(let id in actions)$(id).onclick=actions[id]
 }
 function breaker(){
@@ -369,7 +426,7 @@ function oxygen(){
  function draw(){
   panel('puzzle','Theatre  /  Manifold','Oxygen bypass','<p>Balance the two largest cylinders at 4 litres each. Select a source and then a destination. Gas flows until the source is empty or the destination is full.</p><div class="grid">'+caps.map((n,i)=>button(water[i]+' / '+n+' L','v'+i,i===held?'on':'')).join('')+'</div>',{back:['Back',play],reset:['Reset',oxygen]})
   caps.forEach((n,i)=>$('v'+i).onclick=()=>{
-   if(held<0){held=i;fx('tick')}
+   if(held<0){if(!water[i]){fx('error');return}held=i;fx('tick')}
    else{
     let q=Math.min(water[held],n-water[i]);water[held]-=q;water[i]+=q;held=-1;fx('static')
    }
@@ -437,7 +494,7 @@ function changeFeed(delta){
  let logged=s.flags['cam'+feed]
  show('feed','<div class="feedbar"><span><i class="dot"></i> REC　 CAM '+pad(feed+1)+'　/　'+feeds[feed][0].toUpperCase()+'</span><span>'+time()+(s.stage===6&&feed>=3?'　 /　 PLAYBACK '+tapeStamp(feed):'　 VHS • SP')+'</span></div><div class="feedbar">'+button('‹ Prev','prev','feedBtn')+button(logged?'Logged':required?'Syncing…':'Live','scan','feedBtn')+button('Next ›','next','feedBtn')+button('Leave','leave','feedBtn')+'</div>',{prev:()=>changeFeed(-1),next:()=>changeFeed(1),leave:play,scan:()=>{
   if(!required||logged||feedTime<2)return
-  s.flags['cam'+feed]=true;fx('ok');logged=true;$('scan').textContent='Logged'
+  s.flags['cam'+feed]=true;fx('ok');logged=true;$('scan').disabled=true;$('scan').textContent='Logged'
   if(s.stage===6)s.notes.push(tapeStamp(feed)+'   /   '+phoneLocations[feed])
   const complete=[0,1,2].every(n=>s.flags['cam'+(n+(s.stage===6?3:0))])
   if(complete){
@@ -448,14 +505,16 @@ function changeFeed(delta){
    else note('Round one','Ward B shows movement. Both main corridors are clear.\n\nCheck the files at Admissions, Ward A and Ward B. Record the three brass seal numbers in that order. The map and notes are in your shift book [M].')
   }else checkpoint()
  }})
- $('scan').disabled=logged||!required
+ $('scan').disabled=true
 }
 function monitor(dt){
  feedTime+=dt;feedDelay-=dt
  if(feedDelay<=0){
   game.render(s.stage,feed);feedDelay=.14
  }
- if(feedTime>2&&$('scan').textContent==='Syncing…')$('scan').textContent='Log feed  [E]'
+ if(feedTime>=2&&$('scan').textContent==='Syncing…'){
+  $('scan').disabled=false;$('scan').textContent=touchDevice?'Log feed':'Log feed  [E]'
+ }
 }
 function cctv(){
  if(!s.stage){say('The shift log is on the desk, right of the monitors.');return}
